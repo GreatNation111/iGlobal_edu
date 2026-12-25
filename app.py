@@ -68,6 +68,8 @@ if not itest_base_url or (urlsplit(itest_base_url).hostname or '').lower() in {
     itest_base_url = 'https://itest.ng'
 app.config['ITEST_BASE_URL'] = itest_base_url
 app.config['ITEST_WEBHOOK_SECRET'] = os.environ.get('ITEST_WEBHOOK_SECRET', '')
+# Accepted alias (same value as iTest's IGS_WEBHOOK_SECRET); ITEST_WEBHOOK_SECRET wins if both are set.
+app.config['IGS_WEBHOOK_SECRET'] = os.environ.get('IGS_WEBHOOK_SECRET', '')
 
 # iGlobals Central Auth (ICA) configuration
 app.config['ICA_BASE_URL'] = os.environ.get('ICA_BASE_URL')

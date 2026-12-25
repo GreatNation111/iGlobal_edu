@@ -44,6 +44,19 @@ def ica_relay_paystack():
     data = payload.get("data", {})
     purpose = (data.get("metadata") or {}).get("purpose")
 
+    # Refund events may not carry the original charge's metadata, so they're
+    # matched by transaction reference instead of by purpose.
+    if event == 'refund.processed':
+        handled, retry = payments.apply_refund(data)
+        if retry:
+            return jsonify({"error": "refund applied but iTest revoke failed; retry"}), 503
+        if handled:
+            return jsonify({"received": True}), 200
+        if purpose != 'subscription':
+            logger.warning("Refund event not matched to a book purchase: %s",
+                           data.get('transaction_reference') or data.get('reference'))
+            return jsonify({"received": True}), 200
+
     if purpose == 'book_purchase':
         if event == 'charge.success':
             result = book_routes.handle_book_charge_success(data)

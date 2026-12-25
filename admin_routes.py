@@ -398,14 +398,12 @@ def _regrant_exam_access(record, kind, user, book):
         record.exam_access_last_error = 'iTest not configured (ITEST_BASE_URL / ITEST_WEBHOOK_SECRET)'
         return 'iTest not configured - grant left pending'
     try:
-        itest_client.grant_exam_access(
+        itest_client.grant_book_exams(
             event_id=f'switch:{kind}:{record.id}:{book.id}:{int(datetime.utcnow().timestamp())}',
-            email=user.email,
-            full_name=user.full_name,
-            exam_keys=book.exam_keys or [],
+            user=user,
+            book=book,
             reference=record.payment_reference,
-            book_id=book.id,
-            book_title=book.title,
+            purchased_at=record.created_at,
         )
     except Exception as exc:
         record.exam_access_last_error = f'{datetime.utcnow().isoformat()}Z {exc}'[:2000]
@@ -474,7 +472,14 @@ def admin_switch_purchase(purchase_id):
         ReferralCommission.query.filter_by(purchase_id=purchase.id).update({'book_id': new_book.id})
 
         notes = []
+        import payments
+        switch_ts = int(datetime.utcnow().timestamp())
         if purchase.package == 'book_exam':
+            # The old book's exams were granted on iTest - take them back first.
+            _ok, rmsg = payments.send_exam_revoke(
+                'purchase', purchase, book=old_book,
+                event_id=f'switch-revoke:purchase:{purchase.id}:{old_book.id}:{switch_ts}')
+            notes.append(f'old exams: {rmsg}')
             if exam_packages.offers_exam_package(new_book):
                 notes.append(_regrant_exam_access(purchase, 'purchase', user, new_book))
             else:
@@ -484,6 +489,10 @@ def admin_switch_purchase(purchase_id):
         upgrade = ExamAccessPurchase.query.filter_by(user_id=user.id, book_id=old_book.id,
                                                      payment_status='success').first()
         if upgrade:
+            _ok, rmsg = payments.send_exam_revoke(
+                'upgrade', upgrade, book=old_book,
+                event_id=f'switch-revoke:upgrade:{upgrade.id}:{old_book.id}:{switch_ts}')
+            notes.append(f'old exam upgrade: {rmsg}')
             stale = ExamAccessPurchase.query.filter_by(user_id=user.id, book_id=new_book.id).first()
             if stale and stale.payment_status != 'success':
                 db.session.delete(stale)

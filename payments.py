@@ -129,14 +129,12 @@ def send_exam_grant(kind, record, timeout=itest_client.DEFAULT_TIMEOUT) -> bool:
     user = db.session.get(User, record.user_id)
     book = db.session.get(Book, record.book_id)
     try:
-        itest_client.grant_exam_access(
+        itest_client.grant_book_exams(
             event_id=_event_id(kind, record),
-            email=user.email,
-            full_name=user.full_name,
-            exam_keys=book.exam_keys or [],
+            user=user,
+            book=book,
             reference=record.payment_reference,
-            book_id=book.id,
-            book_title=book.title,
+            purchased_at=record.created_at,
             timeout=timeout,
         )
     except Exception as exc:  # ITestError or anything unexpected - don't break payments
@@ -148,6 +146,72 @@ def send_exam_grant(kind, record, timeout=itest_client.DEFAULT_TIMEOUT) -> bool:
     record.exam_access_last_error = None
     db.session.commit()
     return True
+
+
+def send_exam_revoke(kind, record, book=None, event_id=None, timeout=itest_client.DEFAULT_TIMEOUT):
+    """Tell iTest to revoke the exam access this record granted (refund,
+    admin book switch). `book` defaults to the record's current book.
+    Never raises; returns (ok: bool, message: str)."""
+    if not itest_client.is_configured():
+        return False, 'iTest not configured - revoke NOT sent'
+    user = db.session.get(User, record.user_id)
+    book = book or db.session.get(Book, record.book_id)
+    if not (book and book.exam_keys):
+        return True, 'no exam keys to revoke'
+    try:
+        itest_client.revoke_book_exams(
+            event_id=event_id or f"revoke:{_event_id(kind, record)}",
+            user=user,
+            book=book,
+            reference=record.payment_reference,
+            purchased_at=record.created_at,
+            timeout=timeout,
+        )
+    except Exception as exc:
+        logger.error('iTest revoke failed for %s: %s', record.payment_reference, exc)
+        return False, f'iTest revoke failed ({exc})'
+    return True, 'exam access revoked on iTest'
+
+
+def apply_refund(data: dict):
+    """Handle a Paystack refund event. A FULL refund removes book access
+    (status -> 'refunded', library item removed) and revokes iTest exam
+    access. Partial refunds are only logged. Idempotent: a repeat event
+    re-sends the revoke with the same event_id, which iTest dedupes.
+    Returns (handled: bool, retry: bool)."""
+    data = data or {}
+    tx = data.get('transaction') if isinstance(data.get('transaction'), dict) else {}
+    reference = data.get('transaction_reference') or tx.get('reference') or data.get('reference')
+    if not reference:
+        return False, False
+    kind, record = _find_record(reference)
+    if record is None:
+        logger.warning('Refund for unknown reference %s', reference)
+        return False, False
+    if record.payment_status not in ('success', 'refunded'):
+        return False, False
+
+    try:
+        refunded_kobo = int(data.get('amount') or 0)
+    except (TypeError, ValueError):
+        refunded_kobo = 0
+    if refunded_kobo and refunded_kobo < naira_to_kobo(record.amount_paid):
+        logger.warning('Partial refund on %s (%s kobo) - access left unchanged', reference, refunded_kobo)
+        return True, False
+
+    had_exam = kind == 'upgrade' or record.package == PACKAGE_BOOK_EXAM
+    if record.payment_status != 'refunded':
+        record.payment_status = 'refunded'
+        if kind == 'purchase':
+            LibraryItem.query.filter_by(user_id=record.user_id, book_id=record.book_id).delete()
+        db.session.commit()
+        logger.info('Refund applied: %s %s', kind, reference)
+
+    if had_exam and itest_client.is_configured():
+        ok, msg = send_exam_revoke(kind, record)
+        if not ok:
+            return True, True   # ask the relay to retry so the revoke isn't lost
+    return True, False
 
 
 def pending_exam_grants(user_id=None, limit=None):
