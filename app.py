@@ -71,6 +71,11 @@ app.config['ITEST_WEBHOOK_SECRET'] = os.environ.get('ITEST_WEBHOOK_SECRET', '')
 # Accepted alias (same value as iTest's IGS_WEBHOOK_SECRET); ITEST_WEBHOOK_SECRET wins if both are set.
 app.config['IGS_WEBHOOK_SECRET'] = os.environ.get('IGS_WEBHOOK_SECRET', '')
 
+# Optional, independently scoped server-to-server iTEST tutor access.
+# Never reuse the payment/entitlement webhook secret here.
+app.config['ITEST_KEYPOINTS_AI_ENABLED'] = os.environ.get('ITEST_KEYPOINTS_AI_ENABLED', '').strip().lower() == 'true'
+app.config['ITEST_KEYPOINTS_AI_SECRET'] = os.environ.get('ITEST_KEYPOINTS_AI_SECRET', '')
+
 # iGlobals Central Auth (ICA) configuration
 app.config['ICA_BASE_URL'] = os.environ.get('ICA_BASE_URL')
 app.config['ICA_CLIENT_ID'] = os.environ.get('ICA_CLIENT_ID')
@@ -90,6 +95,14 @@ cloudinary.config(
 db.init_app(app)
 login_manager.init_app(app)
 init_mongo(app)
+app.config['ITEST_KEYPOINTS_AI_INDEX_READY'] = False
+if app.config['ITEST_KEYPOINTS_AI_ENABLED'] and app.mongo is not None:
+    try:
+        from keypoints_ai_routes import ensure_ai_indexes
+        ensure_ai_indexes(app.mongo)
+        app.config['ITEST_KEYPOINTS_AI_INDEX_READY'] = True
+    except Exception:
+        app.logger.warning('iTEST Keypoints retrieval indexes unavailable; library remains online.')
 migrate = Migrate(app, db)
 
 # Import models AFTER initializing db and login_manager
@@ -108,6 +121,8 @@ import referral_routes
 import subscription_routes
 import studyneat_routes
 import ica_webhook_routes
+from keypoints_ai_routes import keypoints_ai_bp
+app.register_blueprint(keypoints_ai_bp)
 
 # Vercel handler
 def handler(request):
