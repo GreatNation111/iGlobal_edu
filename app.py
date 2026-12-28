@@ -124,6 +124,10 @@ import ica_webhook_routes
 from keypoints_ai_routes import keypoints_ai_bp
 app.register_blueprint(keypoints_ai_bp)
 
+# Public-only Markdown, discovery metadata and trust pages.
+from agent_readiness import register as register_agent_readiness
+register_agent_readiness(app)
+
 # Vercel handler
 def handler(request):
     return app(request)

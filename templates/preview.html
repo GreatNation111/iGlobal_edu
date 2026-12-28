@@ -8,7 +8,7 @@
 <meta property="og:title"       content="{{ book.title }} — Preview">
 <meta property="og:description" content="{{ book.description[:150] if book.description else book.category + ' study material by ' + book.author }}">
 <meta property="og:image"       content="{{ book.image_url }}">
-<meta property="og:url"         content="https://iglobalseducationalservices.org/preview/{{ book.id }}">
+<meta property="og:url"         content="https://www.iglobalseducationalservices.org/preview/{{ book.id }}">
 <meta name="twitter:card"       content="summary_large_image">
 <meta name="twitter:title"      content="{{ book.title }}">
 <meta name="twitter:description" content="{{ book.description[:150] if book.description else '' }}">
@@ -285,7 +285,7 @@
                             </button>
                         {% endif %}
                     {% else %}
-                        <a href="{{ url_for('login') }}" class="add-library-btn">
+                        <a href="{{ url_for('login') }}" rel="nofollow" class="add-library-btn">
                             <i data-lucide="log-in" class="w-5 h-5"></i>
                             Login to Add
                         </a>
@@ -340,7 +340,7 @@
                         <i data-lucide="check-circle" class="w-5 h-5"></i>
                         In Your Library
                     </button>
-                    <a href="{{ url_for('library', filter='added') }}" class="btn-primary px-8 py-4 rounded-lg font-bold text-lg">
+                    <a href="{{ url_for('library', filter='added') }}" rel="nofollow" class="btn-primary px-8 py-4 rounded-lg font-bold text-lg">
                         Go to Library
                     </a>
                 {% else %}
@@ -350,7 +350,7 @@
                     </button>
                 {% endif %}
             {% else %}
-                <a href="{{ url_for('login') }}" class="add-library-btn">
+                <a href="{{ url_for('login') }}" rel="nofollow" class="add-library-btn">
                     <i data-lucide="log-in" class="w-5 h-5"></i>
                     Login to Add
                 </a>
@@ -403,7 +403,7 @@
 
                 {% if current_user.is_authenticated %}
                     {% if in_library %}
-                        <a href="{{ url_for('library', filter='added') }}" class="add-library-btn added">
+                        <a href="{{ url_for('library', filter='added') }}" rel="nofollow" class="add-library-btn added">
                             Go to Library
                         </a>
                     {% else %}
@@ -413,7 +413,7 @@
                         </button>
                     {% endif %}
                 {% else %}
-                    <a href="{{ url_for('login') }}" class="add-library-btn">
+                    <a href="{{ url_for('login') }}" rel="nofollow" class="add-library-btn">
                         <i data-lucide="log-in" class="w-5 h-5"></i>
                         Login to Add
                     </a>
